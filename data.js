@@ -1,6 +1,5 @@
 // data.js
 
-// Настройки Supabase
 const SUPABASE_URL = "https://lcnnwkcnbxncemnqfbdu.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_I-xjFl4jZhKUEHh4pdnPNA_FZwk13XR";
 
@@ -176,10 +175,8 @@ const DATA = {
   }
 };
 
-// ==== ПРОФИЛИ (собираем из имеющихся данных) ====
+// ==== ПРОФИЛИ ====
 DATA.profiles = {};
-
-// 1) Администрация
 DATA.administration.forEach(a => {
   DATA.profiles[a.name] = {
     fio: a.name, role: 'admin', post: a.post,
@@ -187,8 +184,6 @@ DATA.administration.forEach(a => {
     group: null, isStarosta: false
   };
 });
-
-// 2) Студенты
 Object.keys(DATA.groupsInfo).forEach(group => {
   const info = DATA.groupsInfo[group];
   info.students.forEach(s => {
@@ -200,8 +195,6 @@ Object.keys(DATA.groupsInfo).forEach(group => {
     };
   });
 });
-
-// 3) Преподаватели
 Object.keys(DATA.teacherSubjects).forEach(t => {
   DATA.profiles[t] = {
     fio: t, role: 'teacher', post: 'Преподаватель',
@@ -209,17 +202,10 @@ Object.keys(DATA.teacherSubjects).forEach(t => {
     email: '', phone: '', about: ''
   };
 });
-
-// 4) Админ из Supabase (нет в DATA.administration)
 DATA.profiles["Администраторов Админ Адм."] = {
-  fio: "Администраторов Админ Адм.",
-  role: "admin",
-  post: "Администратор портала",
-  email: "admin@ggu.by",
-  phone: "+375 (232) 51-00-80",
-  about: "Администратор портала.",
-  group: null,
-  isStarosta: false
+  fio: "Администраторов Админ Адм.", role: "admin", post: "Администратор портала",
+  email: "admin@ggu.by", phone: "+375 (232) 51-00-80", about: "Администратор портала.",
+  group: null, isStarosta: false
 };
 
 // ==== ХРАНИЛИЩЕ ====
@@ -229,7 +215,7 @@ function loadFromStorage(key) { const v = localStorage.getItem(key); return v ? 
 // ==== КОДОВЫЕ СЛОВА ====
 const ACCESS_CODES = { student: "GGU-STUD-2026", teacher: "GGU-TEACH-2026", admin: "GGU-ADMIN-2026" };
 
-// ==== ПОЛЬЗОВАТЕЛИ (ЧЕРЕЗ SUPABASE) ====
+// ==== ПОЛЬЗОВАТЕЛИ (SUPABASE) ====
 async function getUsersFromDB() {
   try {
     const res = await fetch(`${SUPABASE_URL}/rest/v1/users?select=*`, {
@@ -252,11 +238,17 @@ async function findUserInDB(fio) {
   return users.find(u => u.fio.trim().toLowerCase() === fio.trim().toLowerCase());
 }
 
-function getCurrentUser() { return loadFromStorage('currentUser') || JSON.parse(sessionStorage.getItem('currentUser') || 'null'); }
+function getCurrentUser() {
+  return loadFromStorage('currentUser') || JSON.parse(sessionStorage.getItem('currentUser') || 'null');
+}
 
 // ==== ЖУРНАЛ ====
-function getJournal(group, subject) { return loadFromStorage('journal_' + group + '_' + subject) || { dates: [], rows: [] }; }
-function saveJournal(group, subject, journal) { saveToStorage('journal_' + group + '_' + subject, journal); }
+function getJournal(group, subject) {
+  return loadFromStorage('journal_' + group + '_' + subject) || { dates: [], rows: [] };
+}
+function saveJournal(group, subject, journal) {
+  saveToStorage('journal_' + group + '_' + subject, journal);
+}
 
 // ==== УВЕДОМЛЕНИЯ ====
 function addNotification(group, text) {
@@ -269,7 +261,7 @@ function getNotifications(group) {
   return group ? all.filter(n => n.group === group) : all;
 }
 
-// ==== ВАЖНЫЕ СООБЩЕНИЯ ====
+// ==== ВАЖНЫЕ ====
 function addImportant(toFio, fromFio, text) {
   const all = loadFromStorage('important') || [];
   all.push({ to: toFio, from: fromFio, text, date: new Date().toLocaleString('ru-RU'), read: false });
@@ -341,15 +333,13 @@ function resizeImage(file, maxSize = 200) {
   });
 }
 
-// ==== ПРЕДМЕТЫ (редактируемые) ====
+// ==== ПРЕДМЕТЫ ====
 function getSubjects(group) {
   return loadFromStorage('subjects_' + group) || DATA.subjects[group] || [];
 }
-
 function saveSubjects(group, subjects) {
   saveToStorage('subjects_' + group, subjects);
 }
-
 function addSubjectToGroup(group, subject) {
   const list = getSubjects(group).slice();
   if (list.find(s => s.name === subject.name)) return false;
@@ -357,13 +347,129 @@ function addSubjectToGroup(group, subject) {
   saveSubjects(group, list);
   return true;
 }
-
 function removeSubjectFromGroup(group, subjectName) {
   const list = getSubjects(group).filter(s => s.name !== subjectName);
   saveSubjects(group, list);
 }
 
-function updateSubjectInGroup(group, oldName, newSubject) {
-  const list = getSubjects(group).map(s => s.name === oldName ? { ...s, ...newSubject } : s);
-  saveSubjects(group, list);
+// ==== SUPABASE: УНИВЕРСАЛЬНЫЕ ФУНКЦИИ ====
+async function sbGet(table, query = '') {
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/${table}?select=*${query}`, {
+      headers: {
+        "apikey": SUPABASE_ANON_KEY,
+        "Authorization": `Bearer ${SUPABASE_ANON_KEY}`,
+        "Content-Type": "application/json"
+      }
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  } catch (e) {
+    console.error(`sbGet ${table}:`, e);
+    return [];
+  }
 }
+
+async function sbInsert(table, data) {
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/${table}`, {
+      method: 'POST',
+      headers: {
+        "apikey": SUPABASE_ANON_KEY,
+        "Authorization": `Bearer ${SUPABASE_ANON_KEY}`,
+        "Content-Type": "application/json",
+        "Prefer": "return=representation"
+      },
+      body: JSON.stringify(data)
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  } catch (e) {
+    console.error(`sbInsert ${table}:`, e);
+    return null;
+  }
+}
+
+async function sbDelete(table, filter) {
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/${table}?${filter}`, {
+      method: 'DELETE',
+      headers: {
+        "apikey": SUPABASE_ANON_KEY,
+        "Authorization": `Bearer ${SUPABASE_ANON_KEY}`
+      }
+    });
+    return res.ok;
+  } catch (e) {
+    console.error(`sbDelete ${table}:`, e);
+    return false;
+  }
+}
+
+async function sbUpdate(table, filter, data) {
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/${table}?${filter}`, {
+      method: 'PATCH',
+      headers: {
+        "apikey": SUPABASE_ANON_KEY,
+        "Authorization": `Bearer ${SUPABASE_ANON_KEY}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(data)
+    });
+    return res.ok;
+  } catch (e) {
+    console.error(`sbUpdate ${table}:`, e);
+    return false;
+  }
+}
+
+// ==== ФУНКЦИИ ДЛЯ ТАБЛИЦ ====
+async function getNewsFromDB() { return await sbGet('news', '&order=id.asc'); }
+async function addNewsToDB(news) { return await sbInsert('news', news); }
+async function deleteNewsFromDB(id) { return await sbDelete('news', `id=eq.${id}`); }
+async function updateNewsInDB(id, news) { return await sbUpdate('news', `id=eq.${id}`, news); }
+
+async function getHotlinesFromDB() { return await sbGet('hotlines', '&order=id.asc'); }
+async function updateHotlineInDB(id, data) { return await sbUpdate('hotlines', `id=eq.${id}`, data); }
+
+async function getAdministrationFromDB() { return await sbGet('administration', '&order=id.asc'); }
+async function updateAdminInDB(id, data) { return await sbUpdate('administration', `id=eq.${id}`, data); }
+
+async function getGroupsFromDB() { return await sbGet('groups', '&order=name.asc'); }
+async function addGroupToDB(group) { return await sbInsert('groups', group); }
+async function deleteGroupFromDB(name) { return await sbDelete('groups', `name=eq.${encodeURIComponent(name)}`); }
+async function updateGroupInDB(name, data) { return await sbUpdate('groups', `name=eq.${encodeURIComponent(name)}`, data); }
+
+async function getGroupStudentsFromDB(groupName) { return await sbGet('group_students', `&group_name=eq.${encodeURIComponent(groupName)}`); }
+async function addStudentToDB(groupName, studentFio) { return await sbInsert('group_students', { group_name: groupName, student_fio: studentFio }); }
+async function deleteStudentFromDB(groupName, studentFio) { return await sbDelete('group_students', `group_name=eq.${encodeURIComponent(groupName)}&student_fio=eq.${encodeURIComponent(studentFio)}`); }
+
+async function getTeacherSubjectsFromDB(teacherFio) { return await sbGet('teacher_subjects', `&teacher_fio=eq.${encodeURIComponent(teacherFio)}`); }
+async function addTeacherSubjectToDB(teacherFio, groupName, subjectName) { return await sbInsert('teacher_subjects', { teacher_fio: teacherFio, group_name: groupName, subject_name: subjectName }); }
+async function deleteTeacherSubjectFromDB(teacherFio, groupName, subjectName) { return await sbDelete('teacher_subjects', `teacher_fio=eq.${encodeURIComponent(teacherFio)}&group_name=eq.${encodeURIComponent(groupName)}&subject_name=eq.${encodeURIComponent(subjectName)}`); }
+
+async function getMaterialsFromDB(groupName, subjectName) { return await sbGet('subject_materials', `&group_name=eq.${encodeURIComponent(groupName)}&subject_name=eq.${encodeURIComponent(subjectName)}&order=id.asc`); }
+async function addMaterialToDB(material) { return await sbInsert('subject_materials', material); }
+async function deleteMaterialFromDB(id) { return await sbDelete('subject_materials', `id=eq.${id}`); }
+
+async function getImportantFromDB(fio) { return await sbGet('important', `&to_fio=eq.${encodeURIComponent(fio)}&order=id.desc`); }
+async function addImportantToDB(data) { return await sbInsert('important', data); }
+
+async function getChatFromDB(a, b) {
+  const [x, y] = [a, b].sort();
+  return await sbGet('chats', `&or=(and(from_fio.eq.${encodeURIComponent(x)},to_fio.eq.${encodeURIComponent(y)}),and(from_fio.eq.${encodeURIComponent(y)},to_fio.eq.${encodeURIComponent(x)}))&order=id.asc`);
+}
+async function addChatToDB(data) { return await sbInsert('chats', data); }
+
+async function getNotificationsFromDB(groupName) {
+  return await sbGet('notifications', groupName ? `&group_name=eq.${encodeURIComponent(groupName)}&order=id.desc` : '&order=id.desc');
+}
+async function addNotificationToDB(groupName, text) {
+  return await sbInsert('notifications', { group_name: groupName || null, text });
+}
+
+async function getRatingsFromDB(fio) {
+  return await sbGet('user_ratings', `&to_fio=eq.${encodeURIComponent(fio)}&order=id.desc`);
+}
+async function addRatingToDB(data) { return await sbInsert('user_ratings', data); }
